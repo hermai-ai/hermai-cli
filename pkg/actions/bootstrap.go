@@ -193,10 +193,7 @@ func BootstrapSession(ctx context.Context, req BootstrapRequest) (*BootstrapResu
 	}
 	defer browser.Close()
 
-	ua, err := browserpkg.ConfigureRealUserAgent(browser)
-	if err != nil {
-		return nil, fmt.Errorf("bootstrap: set user agent: %w", err)
-	}
+	ua := browserpkg.ConfigureRealUserAgent(browser)
 	page, err := browserpkg.NewStealthPage(browser, ua)
 	if err != nil {
 		return nil, fmt.Errorf("bootstrap: stealth page: %w", err)

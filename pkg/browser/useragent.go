@@ -1,9 +1,11 @@
 package browser
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/devices"
@@ -26,44 +28,60 @@ type UserAgentOverride struct {
 	override proto.EmulationSetUserAgentOverride
 }
 
+// probeTimeout bounds reading the browser's version and client hints, so a
+// browser that will not open chrome://version cannot stall a launch.
+const probeTimeout = 10 * time.Second
+
 // ConfigureRealUserAgent reads the browser's own user agent and client hints,
 // then keeps Rod's laptop viewport but swaps its user agent for the real one.
 // Call it once after Connect and pass the result to NewStealthPage.
-func ConfigureRealUserAgent(b *rod.Browser) (*UserAgentOverride, error) {
-	b.NoDefaultDevice()
-
-	version, err := proto.BrowserGetVersion{}.Call(b)
-	if err != nil {
-		return nil, fmt.Errorf("browser version: %w", err)
+//
+// It never fails a launch. Without client hints the real user agent is still
+// used; without even the version, Rod's stock device stays and it returns nil.
+func ConfigureRealUserAgent(b *rod.Browser) *UserAgentOverride {
+	ctx, cancel := context.WithTimeout(b.GetContext(), probeTimeout)
+	defer cancel()
+	version, err := proto.BrowserGetVersion{}.Call(b.Context(ctx))
+	if err != nil || version.UserAgent == "" {
+		return nil
 	}
 
+	b.NoDefaultDevice()
+	o := buildUserAgentOverride(version.UserAgent, readClientHints(b))
+
+	dev := devices.LaptopWithMDPIScreen
+	dev.UserAgent = o.override.UserAgent
+	dev.AcceptLanguage = acceptLanguage
+	b.DefaultDevice(dev.Landscape())
+	return o
+}
+
+// readClientHints returns the browser's high-entropy client hints as JSON, or
+// "" when they cannot be read. b must have no default device at this point,
+// because Rod's device emulation strips client hints.
+func readClientHints(b *rod.Browser) string {
+	ctx, cancel := context.WithTimeout(b.GetContext(), probeTimeout)
+	defer cancel()
 	// navigator.userAgentData exists only in a secure context, which
 	// about:blank is not. chrome://version is, and loads without network.
-	page, err := b.Page(proto.TargetCreateTarget{URL: "chrome://version"})
+	page, err := b.Context(ctx).Page(proto.TargetCreateTarget{URL: "chrome://version"})
 	if err != nil {
-		return nil, fmt.Errorf("probe page: %w", err)
+		return ""
 	}
-	defer page.Close()
+	// Close through b, not the probe context, so a timeout cannot leak the tab.
+	defer func() { _, _ = proto.TargetCloseTarget{TargetID: page.TargetID}.Call(b) }()
 	if err := page.WaitLoad(); err != nil {
-		return nil, fmt.Errorf("probe page load: %w", err)
+		return ""
 	}
-
 	res, err := page.Eval(`() => navigator.userAgentData
 		? navigator.userAgentData.getHighEntropyValues(
 			["architecture", "bitness", "model", "platformVersion", "fullVersionList"])
 			.then(v => JSON.stringify(v))
 		: ""`)
 	if err != nil {
-		return nil, fmt.Errorf("client hints: %w", err)
+		return ""
 	}
-
-	o := buildUserAgentOverride(version.UserAgent, res.Value.Str())
-
-	dev := devices.LaptopWithMDPIScreen
-	dev.UserAgent = o.override.UserAgent
-	dev.AcceptLanguage = acceptLanguage
-	b.DefaultDevice(dev.Landscape())
-	return o, nil
+	return res.Value.Str()
 }
 
 // clientHints is the subset of NavigatorUAData.getHighEntropyValues we copy.

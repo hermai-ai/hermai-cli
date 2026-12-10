@@ -132,10 +132,7 @@ func browserClearance(ctx context.Context, targetURL, browserPath string) (map[s
 		l.Kill()
 	}()
 
-	ua, err := browserpkg.ConfigureRealUserAgent(browser)
-	if err != nil {
-		return nil, fmt.Errorf("clearance: failed to set user agent: %w", err)
-	}
+	ua := browserpkg.ConfigureRealUserAgent(browser)
 	page, err := browserpkg.NewStealthPage(browser, ua)
 	if err != nil {
 		return nil, fmt.Errorf("clearance: failed to create stealth page: %w", err)

@@ -178,12 +178,7 @@ func launchChromiumOpts(browserPath, proxyURL string, headless bool) (*RodBrowse
 		l.Kill()
 		return nil, fmt.Errorf("hermai: failed to connect to browser: %w", err)
 	}
-	ua, err := ConfigureRealUserAgent(browser)
-	if err != nil {
-		browser.Close()
-		l.Kill()
-		return nil, fmt.Errorf("hermai: failed to set browser user agent: %w", err)
-	}
+	ua := ConfigureRealUserAgent(browser)
 
 	return &RodBrowser{
 		browser:    browser,

@@ -68,8 +68,13 @@ func readClientHints(b *rod.Browser) string {
 	if err != nil {
 		return ""
 	}
-	// Close through b, not the probe context, so a timeout cannot leak the tab.
-	defer func() { _, _ = proto.TargetCloseTarget{TargetID: page.TargetID}.Call(b) }()
+	// Close with a fresh, bounded context: the probe context may already be
+	// spent, and a stalled close must not hang the launch either.
+	defer func() {
+		closeCtx, cancelClose := context.WithTimeout(b.GetContext(), 3*time.Second)
+		defer cancelClose()
+		_, _ = proto.TargetCloseTarget{TargetID: page.TargetID}.Call(b.Context(closeCtx))
+	}()
 	if err := page.WaitLoad(); err != nil {
 		return ""
 	}

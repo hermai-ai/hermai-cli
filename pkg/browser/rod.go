@@ -12,7 +12,6 @@ import (
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
-	"github.com/go-rod/stealth"
 )
 
 // proxyCredentials holds parsed proxy authentication details.
@@ -75,6 +74,7 @@ var ErrAuthWall = fmt.Errorf("hermai: page requires authentication")
 type RodBrowser struct {
 	browser     *rod.Browser
 	launcher    *launcher.Launcher // nil when using external CDP (Lightpanda)
+	ua          *UserAgentOverride // nil when using external CDP (Lightpanda)
 	backend     string             // "lightpanda" or "chromium"
 	browserPath string             // stored for deferred Chromium fallback
 	spaDomains  *spaDomainCache    // auto-learned domains that need Chromium
@@ -178,12 +178,14 @@ func launchChromiumOpts(browserPath, proxyURL string, headless bool) (*RodBrowse
 		l.Kill()
 		return nil, fmt.Errorf("hermai: failed to connect to browser: %w", err)
 	}
+	ua := ConfigureRealUserAgent(browser)
 
 	return &RodBrowser{
 		browser:    browser,
 		launcher:   l,
 		backend:    "chromium",
 		proxyCreds: proxy,
+		ua:         ua,
 	}, nil
 }
 
@@ -291,7 +293,7 @@ func (rb *RodBrowser) captureOnce(ctx context.Context, targetURL string, opts Ca
 	var page *rod.Page
 	var pageErr error
 	if rb.backend == "chromium" {
-		page, pageErr = stealth.Page(rb.browser)
+		page, pageErr = NewStealthPage(rb.browser, rb.ua)
 	} else {
 		page, pageErr = rb.browser.Page(proto.TargetCreateTarget{URL: "about:blank"})
 	}

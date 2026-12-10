@@ -11,8 +11,8 @@ import (
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
-	"github.com/go-rod/stealth"
 	"github.com/hermai-ai/hermai-cli/internal/httpclient"
+	browserpkg "github.com/hermai-ai/hermai-cli/pkg/browser"
 	"github.com/hermai-ai/hermai-cli/pkg/cache"
 	"github.com/hermai-ai/hermai-cli/pkg/schema"
 )
@@ -132,7 +132,8 @@ func browserClearance(ctx context.Context, targetURL, browserPath string) (map[s
 		l.Kill()
 	}()
 
-	page, err := stealth.Page(browser)
+	ua := browserpkg.ConfigureRealUserAgent(browser)
+	page, err := browserpkg.NewStealthPage(browser, ua)
 	if err != nil {
 		return nil, fmt.Errorf("clearance: failed to create stealth page: %w", err)
 	}

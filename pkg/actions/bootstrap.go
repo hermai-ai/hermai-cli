@@ -18,7 +18,7 @@ import (
 	"github.com/go-rod/rod/lib/input"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
-	"github.com/go-rod/stealth"
+	browserpkg "github.com/hermai-ai/hermai-cli/pkg/browser"
 )
 
 // BootstrapRequest describes a session bootstrap: which URL to warm, what
@@ -193,7 +193,8 @@ func BootstrapSession(ctx context.Context, req BootstrapRequest) (*BootstrapResu
 	}
 	defer browser.Close()
 
-	page, err := stealth.Page(browser)
+	ua := browserpkg.ConfigureRealUserAgent(browser)
+	page, err := browserpkg.NewStealthPage(browser, ua)
 	if err != nil {
 		return nil, fmt.Errorf("bootstrap: stealth page: %w", err)
 	}
